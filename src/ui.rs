@@ -17,14 +17,15 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     let [top, status_bar] =
         Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(frame.area());
 
+    let name_width = app.repos.iter().map(|r| r.name.len()).max().unwrap_or(9);
     let [repos_area, files_area, diff_area] = Layout::horizontal([
-        Constraint::Length(30),
+        Constraint::Length(name_width as u16 + 18),
         Constraint::Length(36),
         Constraint::Min(20),
     ])
     .areas(top);
 
-    draw_repo_list(frame, repos_area, app);
+    draw_repo_list(frame, repos_area, app, name_width);
     draw_files(frame, files_area, app);
     draw_diff(frame, diff_area, app);
     draw_status_bar(frame, status_bar, app);
@@ -39,7 +40,7 @@ fn focus_border_style(focused: bool) -> Style {
     }
 }
 
-fn draw_repo_list(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_repo_list(frame: &mut Frame, area: Rect, app: &App, name_width: usize) {
     let border = focus_border_style(app.focus == Focus::Repos);
     let block = Block::default()
         .title(format!(" Repos ({}) ", app.repos.len()))
@@ -83,7 +84,7 @@ fn draw_repo_list(frame: &mut Frame, area: Rect, app: &App) {
             let line = Line::from(vec![
                 Span::styled(format!(" {} ", indicator), Style::default().fg(indicator_color)),
                 Span::styled(
-                    format!("{:<9}", repo.name),
+                    format!("{:<width$}", repo.name, width = name_width),
                     if dirty {
                         Style::default().fg(Color::Yellow)
                     } else if has_error {
@@ -92,6 +93,7 @@ fn draw_repo_list(frame: &mut Frame, area: Rect, app: &App) {
                         Style::default().fg(Color::White)
                     },
                 ),
+                Span::raw(" "),
                 Span::styled(branch, Style::default().fg(Color::Cyan)),
                 Span::styled(
                     format!(" {}", ci.map(|_| "●").unwrap_or("○")),
@@ -183,26 +185,23 @@ fn draw_files(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_stateful_widget(list, inner, &mut state);
 }
 
-fn draw_diff(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_diff(frame: &mut Frame, area: Rect, app: &mut App) {
     if app.repos.is_empty() {
         return;
     }
 
     let border = focus_border_style(app.focus == Focus::Diff);
-    let repo = &app.repos[app.selected_repo];
-
-    let title = match &repo.diff_file {
-        Some(f) => format!(" Diff — {} ", f),
-        None => " Diff ".to_string(),
-    };
-
     let block = Block::default()
-        .title(title)
+        .title(match &app.repos[app.selected_repo].diff_file {
+            Some(ref f) => format!(" Diff — {} ", f),
+            None => " Diff ".to_string(),
+        })
         .borders(Borders::ALL)
         .border_style(border)
         .border_type(BorderType::Rounded);
-
     let inner = block.inner(area);
+    app.diff_viewport_height = inner.height as usize;
+    let repo = &app.repos[app.selected_repo];
 
     let text: Vec<Line> = if !repo.diff_lines.is_empty() {
         repo.diff_lines

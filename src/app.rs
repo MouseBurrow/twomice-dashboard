@@ -24,6 +24,7 @@ pub struct RepoState {
     pub error: Option<String>,
     pub diff_lines: Vec<DiffLine>,
     pub diff_file: Option<String>,
+    pub files_hash: u64,
 }
 
 impl RepoState {
@@ -43,6 +44,7 @@ impl RepoState {
             error: None,
             diff_lines: Vec::new(),
             diff_file: None,
+            files_hash: 0,
         }
     }
 }
@@ -60,6 +62,8 @@ pub struct App {
     pub message_time: Instant,
     pub initial_load_done: bool,
     pub loading_ci: bool,
+    pub diff_viewport_height: usize,
+    pub poll_counter: u8,
 }
 
 impl App {
@@ -78,6 +82,8 @@ impl App {
             message_time: Instant::now(),
             initial_load_done: false,
             loading_ci: false,
+            diff_viewport_height: 0,
+            poll_counter: 0,
         }
     }
 
@@ -115,6 +121,7 @@ impl App {
         repo.commits = commits;
         repo.diff_lines = Vec::new();
         repo.diff_file = None;
+        repo.files_hash = file_list_hash(repo.files.as_ref());
     }
 
     pub fn load_diff(&mut self, repo_idx: usize, file_idx: usize) {
@@ -174,10 +181,18 @@ impl App {
 
     pub fn refresh_ci(&mut self) {
         self.loading_ci = true;
-        for i in 0..self.repos.len() {
-            let path = self.repos[i].path.clone();
-            let runs = crate::ci::fetch_ci_runs(&path);
-            self.repos[i].ci_runs = runs;
+        let paths: Vec<_> = self.repos.iter().map(|r| r.path.clone()).collect();
+        let results = std::thread::scope(|s| {
+            let handles: Vec<_> = paths
+                .iter()
+                .map(|p| s.spawn(|| crate::ci::fetch_ci_runs(p)))
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap_or_default()).collect::<Vec<_>>()
+        });
+        for (i, runs) in results.into_iter().enumerate() {
+            if i < self.repos.len() {
+                self.repos[i].ci_runs = runs;
+            }
         }
         self.loading_ci = false;
     }
@@ -212,6 +227,42 @@ impl App {
         } else {
             self.selected_file = self.selected_file.min(count.saturating_sub(1));
         }
+    }
+
+    pub fn auto_refresh_current(&mut self) -> bool {
+        if self.repos.is_empty() {
+            return false;
+        }
+        let idx = self.selected_repo;
+        let path = self.repos[idx].path.clone();
+        let r = match git::open(&path) {
+            Ok(r) => r,
+            Err(_) => return false,
+        };
+        let new_info = git::get_info(&r).ok();
+        let new_files = git::get_files(&r).ok();
+
+        let new_hash = file_list_hash(new_files.as_ref());
+
+        if new_hash == self.repos[idx].files_hash {
+            return false;
+        }
+
+        self.repos[idx].info = new_info;
+        self.repos[idx].files = new_files;
+        self.repos[idx].diff_lines = Vec::new();
+        self.repos[idx].diff_file = None;
+        self.repos[idx].files_hash = new_hash;
+        self.diff_scroll = 0;
+
+        let count = self.active_file_count();
+        if count > 0 && self.selected_file >= count {
+            self.selected_file = count.saturating_sub(1);
+        }
+        if count > 0 {
+            self.load_diff(idx, self.selected_file);
+        }
+        true
     }
 
     pub fn set_message(&mut self, msg: String) {
@@ -280,14 +331,15 @@ pub fn handle_key(app: &mut App, key: KeyEvent) -> bool {
                         }
                     }
                 }
-                Focus::Files | Focus::Diff => {
+                Focus::Files => {
                     if app.selected_file > 0 {
                         app.selected_file -= 1;
+                        app.load_diff(app.selected_repo, app.selected_file);
                     }
-                    if app.focus == Focus::Diff {
-                        let sc = app.diff_scroll.saturating_sub(1);
-                        app.diff_scroll = sc;
-                    }
+                }
+                Focus::Diff => {
+                    let sc = app.diff_scroll.saturating_sub(1);
+                    app.diff_scroll = sc;
                 }
             }
             true
@@ -303,14 +355,17 @@ pub fn handle_key(app: &mut App, key: KeyEvent) -> bool {
                         }
                     }
                 }
-                Focus::Files | Focus::Diff => {
+                Focus::Files => {
                     let max = app.active_file_count();
                     if app.selected_file + 1 < max {
                         app.selected_file += 1;
+                        app.load_diff(app.selected_repo, app.selected_file);
                     }
-                    if app.focus == Focus::Diff {
-                        app.diff_scroll = app.diff_scroll.saturating_add(1);
-                    }
+                }
+                Focus::Diff => {
+                    let max_scroll = self::repo_diff_len(app)
+                        .saturating_sub(app.diff_viewport_height);
+                    app.diff_scroll = (app.diff_scroll + 1).min(max_scroll);
                 }
             }
             true
@@ -326,6 +381,7 @@ pub fn handle_key(app: &mut App, key: KeyEvent) -> bool {
                     if count > 0 {
                         app.focus = Focus::Files;
                         app.selected_file = 0;
+                        app.load_diff(idx, 0);
                     }
                 }
                 Focus::Files => {
@@ -352,4 +408,23 @@ pub fn handle_key(app: &mut App, key: KeyEvent) -> bool {
         }
         _ => false,
     }
+}
+
+fn file_list_hash(files: Option<&(Vec<git::FileEntry>, Vec<git::FileEntry>)>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    if let Some((s, u)) = files {
+        for f in s.iter().chain(u.iter()) {
+            f.path.hash(&mut h);
+            f.status.hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
+fn repo_diff_len(app: &App) -> usize {
+    app.repos
+        .get(app.selected_repo)
+        .map(|r| r.diff_lines.len())
+        .unwrap_or(0)
 }

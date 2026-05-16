@@ -1,5 +1,5 @@
 use std::path::Path;
-use git2::{Repository, Status, DiffOptions, DiffFormat};
+use git2::{Repository, Status, StatusOptions, DiffOptions, DiffFormat};
 
 #[derive(Debug, Clone)]
 pub struct RepoInfo {
@@ -50,7 +50,10 @@ pub fn get_info(repo: &Repository) -> anyhow::Result<RepoInfo> {
         "HEAD (detached)".to_string()
     };
 
-    let statuses = repo.statuses(None)?;
+    let mut sopts = StatusOptions::new();
+    sopts.include_untracked(true);
+    sopts.recurse_untracked_dirs(true);
+    let statuses = repo.statuses(Some(&mut sopts))?;
     let mut staged_count = 0;
     let mut unstaged_count = 0;
 
@@ -111,7 +114,10 @@ pub fn get_files(repo: &Repository) -> anyhow::Result<(Vec<FileEntry>, Vec<FileE
         | Status::WT_DELETED | Status::WT_RENAMED
         | Status::WT_TYPECHANGE;
 
-    let statuses = repo.statuses(None)?;
+    let mut opts = StatusOptions::new();
+    opts.include_untracked(true);
+    opts.recurse_untracked_dirs(true);
+    let statuses = repo.statuses(Some(&mut opts))?;
     for entry in statuses.iter() {
         let s = entry.status();
         let path = entry.path().unwrap_or("?").to_string();
@@ -200,6 +206,29 @@ pub fn get_diff(repo: &Repository, file: &str, staged: bool) -> anyhow::Result<V
         });
         true
     })?;
+
+    // Untracked files don't exist in the index so diff_index_to_workdir
+    // produces nothing. Read the file from disk and show as full add.
+    if lines.is_empty() && !staged {
+        if let Some(wd) = repo.workdir() {
+            let full = wd.join(file);
+            if let Ok(content) = std::fs::read_to_string(&full) {
+                if content.is_empty() {
+                    lines.push(DiffLine {
+                        origin: 'H',
+                        content: " (empty file)\n".to_string(),
+                    });
+                } else {
+                    for line in content.lines() {
+                        lines.push(DiffLine {
+                            origin: '+',
+                            content: format!("{}\n", line),
+                        });
+                    }
+                }
+            }
+        }
+    }
 
     Ok(lines)
 }

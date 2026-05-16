@@ -63,6 +63,14 @@ fn main() -> anyhow::Result<()> {
         if app.message.is_some() && app.message_time.elapsed() > Duration::from_secs(3) {
             app.message = None;
         }
+
+        // Auto-refresh file list every ~500ms
+        app.poll_counter = app.poll_counter.wrapping_add(1);
+        if app.poll_counter % 5 == 0 {
+            if app.auto_refresh_current() {
+                needs_refresh = true;
+            }
+        }
     }
 
     disable_raw_mode()?;
