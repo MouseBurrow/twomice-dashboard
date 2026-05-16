@@ -25,6 +25,7 @@ pub struct RepoState {
     pub diff_lines: Vec<DiffLine>,
     pub diff_file: Option<String>,
     pub files_hash: u64,
+    pub commits_hash: u64,
     pub details_loaded: bool,
     pub ci_slug: Option<String>,
 }
@@ -47,6 +48,7 @@ impl RepoState {
             diff_lines: Vec::new(),
             diff_file: None,
             files_hash: 0,
+            commits_hash: 0,
             details_loaded: false,
             ci_slug: None,
         }
@@ -127,6 +129,7 @@ impl App {
         repo.diff_lines = Vec::new();
         repo.diff_file = None;
         repo.files_hash = file_list_hash(repo.files.as_ref());
+        repo.commits_hash = commit_list_hash(&repo.commits);
         repo.details_loaded = true;
     }
 
@@ -259,18 +262,24 @@ impl App {
             };
             let new_info = git::get_info(&r).ok();
             let new_files = git::get_files(&r).ok();
-            let new_hash = file_list_hash(new_files.as_ref());
+            let new_commits = git::get_commits(&r, 10).ok().unwrap_or_default();
+            let new_files_hash = file_list_hash(new_files.as_ref());
+            let new_commits_hash = commit_list_hash(&new_commits);
 
-            if new_hash == self.repos[i].files_hash {
+            if new_files_hash == self.repos[i].files_hash
+                && new_commits_hash == self.repos[i].commits_hash
+            {
                 continue;
             }
 
             self.repos[i].info = new_info;
-            self.repos[i].files_hash = new_hash;
+            self.repos[i].files_hash = new_files_hash;
+            self.repos[i].commits_hash = new_commits_hash;
             // Only update files/commits if details were previously loaded,
             // otherwise the navigation handler will load them on first visit
             if self.repos[i].details_loaded {
                 self.repos[i].files = new_files;
+                self.repos[i].commits = new_commits;
             }
 
             if i == self.selected_repo {
@@ -434,6 +443,15 @@ pub fn handle_key(app: &mut App, key: KeyEvent) -> bool {
         }
         _ => false,
     }
+}
+
+fn commit_list_hash(commits: &[git::CommitInfo]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for c in commits {
+        c.hash.hash(&mut h);
+    }
+    h.finish()
 }
 
 fn file_list_hash(files: Option<&(Vec<git::FileEntry>, Vec<git::FileEntry>)>) -> u64 {
