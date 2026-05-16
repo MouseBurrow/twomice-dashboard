@@ -213,18 +213,11 @@ pub fn get_diff(repo: &Repository, file: &str, staged: bool) -> anyhow::Result<V
         if let Some(wd) = repo.workdir() {
             let full = wd.join(file);
             if let Ok(content) = std::fs::read_to_string(&full) {
-                if content.is_empty() {
+                for line in content.lines() {
                     lines.push(DiffLine {
-                        origin: 'H',
-                        content: " (empty file)\n".to_string(),
+                        origin: '+',
+                        content: format!("{}\n", line),
                     });
-                } else {
-                    for line in content.lines() {
-                        lines.push(DiffLine {
-                            origin: '+',
-                            content: format!("{}\n", line),
-                        });
-                    }
                 }
             }
         }

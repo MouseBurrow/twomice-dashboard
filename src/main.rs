@@ -64,12 +64,9 @@ fn main() -> anyhow::Result<()> {
             app.message = None;
         }
 
-        // Auto-refresh file list every ~500ms
-        app.poll_counter = app.poll_counter.wrapping_add(1);
-        if app.poll_counter % 5 == 0 {
-            if app.auto_refresh_current() {
-                needs_refresh = true;
-            }
+        // Auto-refresh all repos every ~500ms (throttled by Instant in app)
+        if app.auto_refresh_all() {
+            needs_refresh = true;
         }
     }
 

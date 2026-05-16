@@ -24,22 +24,21 @@ struct GhRun {
     conclusion: Option<String>,
 }
 
-pub fn fetch_ci_runs(repo_path: &Path) -> Vec<CiRun> {
-    let remote_url = match get_remote_url(repo_path) {
-        Some(u) => u,
-        None => return Vec::new(),
-    };
-    let slug = match parse_github_slug(&remote_url) {
-        Some(s) => s,
-        None => return Vec::new(),
-    };
+/// Compute the GitHub slug (owner/repo) from a local repo path.
+/// Cached in RepoState so we don't shell out to git every CI poll.
+pub fn detect_slug(repo_path: &Path) -> Option<String> {
+    let url = get_remote_url(repo_path)?;
+    parse_github_slug(&url)
+}
 
+/// Fetch CI runs using a pre-computed slug (no git subprocess).
+pub fn fetch_ci_runs_for_slug(slug: &str) -> Vec<CiRun> {
     let output = Command::new("gh")
         .args([
             "run",
             "list",
             "-R",
-            &slug,
+            slug,
             "--limit",
             "3",
             "--json",

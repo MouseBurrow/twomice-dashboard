@@ -200,78 +200,95 @@ fn draw_diff(frame: &mut Frame, area: Rect, app: &mut App) {
         .border_style(border)
         .border_type(BorderType::Rounded);
     let inner = block.inner(area);
-    app.diff_viewport_height = inner.height as usize;
+
     let repo = &app.repos[app.selected_repo];
 
-    let text: Vec<Line> = if !repo.diff_lines.is_empty() {
-        repo.diff_lines
-            .iter()
-            .map(|dl| {
+    // ── Build commits text ──
+    let n_commits = repo.commits.len().min(5);
+    let commits_height = if repo.commits.is_empty() { 2 } else { 1 + n_commits * 2 };
+
+    let mut commits_lines: Vec<Line> = Vec::new();
+    commits_lines.push(Line::from(Span::styled(
+        "  Recent Commits",
+        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+    )));
+    if !repo.commits.is_empty() {
+        for c in repo.commits.iter().take(5) {
+            let dt = chrono_style(c.timestamp, c.time_offset);
+            commits_lines.push(Line::from(vec![
+                Span::styled(
+                    format!("  {} ", c.hash),
+                    Style::default().fg(Color::Yellow),
+                ),
+                Span::styled(&c.message, Style::default().fg(Color::White)),
+            ]));
+            commits_lines.push(Line::from(vec![
+                Span::raw("    "),
+                Span::styled(&c.author, Style::default().fg(Color::DarkGray)),
+                Span::raw(" "),
+                Span::styled(dt, Style::default().fg(Color::DarkGray)),
+            ]));
+        }
+    } else {
+        commits_lines.push(Line::from(Span::styled(
+            "  (no commits yet)",
+            Style::default().fg(Color::DarkGray),
+        )));
+    }
+
+    // ── Build diff text ──
+    let mut diff_lines: Vec<Line> = Vec::new();
+    let has_diff = repo.diff_file.is_some();
+
+    if has_diff {
+        diff_lines.push(Line::from(Span::styled(
+            "  ─────────────────────",
+            Style::default().fg(Color::DarkGray),
+        )));
+        if !repo.diff_lines.is_empty() {
+            for dl in &repo.diff_lines {
                 let style = match dl.origin {
                     '+' => Style::default().fg(Color::Green),
                     '-' => Style::default().fg(Color::Red),
-                    'F' | 'H' => {
-                        Style::default()
-                            .fg(Color::Cyan)
-                            .add_modifier(Modifier::BOLD)
-                    }
+                    'F' | 'H' => Style::default()
+                        .fg(Color::Cyan)
+                        .add_modifier(Modifier::BOLD),
                     _ => Style::default().fg(Color::White),
                 };
-                let content = dl.content.trim_end_matches('\n').to_string();
-                Line::from(Span::styled(content, style))
-            })
-            .collect()
-    } else {
-        // Show commit log when no file diff is selected
-        if repo.commits.is_empty() {
-            vec![
-                Line::from(Span::styled(
-                    "  Recent Commits",
-                    Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-                )),
-                Line::from(Span::styled(
-                    "  (select a file to see diff)",
-                    Style::default().fg(Color::DarkGray),
-                )),
-            ]
-        } else {
-            let mut lines = vec![Line::from(Span::styled(
-                "  Recent Commits",
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
-            ))];
-            lines.push(Line::from(""));
-            for c in &repo.commits {
-                let dt = chrono_style(c.timestamp, c.time_offset);
-                lines.push(Line::from(vec![
-                    Span::styled(
-                        format!("  {} ", c.hash),
-                        Style::default().fg(Color::Yellow),
-                    ),
-                    Span::styled(
-                        &c.message,
-                        Style::default().fg(Color::White),
-                    ),
-                ]));
-                lines.push(Line::from(vec![
-                    Span::raw("    "),
-                    Span::styled(
-                        &c.author,
-                        Style::default().fg(Color::DarkGray),
-                    ),
-                    Span::raw(" "),
-                    Span::styled(dt, Style::default().fg(Color::DarkGray)),
-                ]));
-                lines.push(Line::from(""));
+                diff_lines.push(Line::from(Span::styled(
+                    dl.content.trim_end_matches('\n').to_string(),
+                    style,
+                )));
             }
-            lines
+        } else {
+            diff_lines.push(Line::from(Span::styled(
+                "  (empty file — no diff content)",
+                Style::default().fg(Color::DarkGray),
+            )));
         }
-    };
+    }
 
-    let paragraph = Paragraph::new(Text::from(text))
-        .scroll((app.diff_scroll as u16, 0));
+    // ── Split panel into commits (fixed) + diff (scrollable) ──
+    let commits_h = (commits_height as u16).min(inner.height.saturating_sub(1));
+    let diff_area_h = inner.height.saturating_sub(commits_h);
+    app.diff_viewport_height = diff_area_h as usize;
+
+    let [commits_area, diff_area] = Layout::vertical([
+        Constraint::Length(commits_h),
+        Constraint::Fill(1),
+    ])
+    .areas(inner);
 
     frame.render_widget(block, area);
-    frame.render_widget(paragraph, inner);
+
+    let commits_para = Paragraph::new(Text::from(commits_lines));
+    frame.render_widget(commits_para, commits_area);
+
+    if has_diff && diff_area_h > 0 {
+        let diff_para = Paragraph::new(Text::from(diff_lines))
+            .scroll((app.diff_scroll as u16, 0));
+        frame.render_widget(diff_para, diff_area);
+    }
 }
 
 fn chrono_style(ts: i64, offset_min: i32) -> String {
