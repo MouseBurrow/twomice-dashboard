@@ -17,10 +17,7 @@ fn discover_subrepos(dir: &Path, repos: &mut Vec<PathBuf>) {
             if !path.is_dir() {
                 continue;
             }
-            let name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("");
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if name == ".git" || name == "target" || name == "node_modules" {
                 continue;
             }

@@ -1,12 +1,12 @@
+use crate::app::{App, Focus};
+use crate::git::FileEntry;
 use ratatui::{
-    Frame,
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
-    widgets::{Block, Borders, List, ListItem, Paragraph, BorderType, ListState},
+    widgets::{Block, BorderType, Borders, List, ListItem, ListState, Paragraph},
+    Frame,
 };
-use crate::app::{App, Focus};
-use crate::git::FileEntry;
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
     if app.show_help {
@@ -82,7 +82,10 @@ fn draw_repo_list(frame: &mut Frame, area: Rect, app: &App, name_width: usize) {
             };
 
             let line = Line::from(vec![
-                Span::styled(format!(" {} ", indicator), Style::default().fg(indicator_color)),
+                Span::styled(
+                    format!(" {} ", indicator),
+                    Style::default().fg(indicator_color),
+                ),
                 Span::styled(
                     format!("{:<width$}", repo.name, width = name_width),
                     if dirty {
@@ -126,7 +129,11 @@ fn draw_files(frame: &mut Frame, area: Rect, app: &App) {
     let block = Block::default()
         .title(format!(
             " Files — {} ",
-            if app.show_staged { "staged" } else { "unstaged" }
+            if app.show_staged {
+                "staged"
+            } else {
+                "unstaged"
+            }
         ))
         .borders(Borders::ALL)
         .border_style(border)
@@ -157,8 +164,7 @@ fn draw_files(frame: &mut Frame, area: Rect, app: &App) {
 
     if source.is_empty() {
         frame.render_widget(block, area);
-        let p = Paragraph::new("no changes")
-            .style(Style::default().fg(Color::DarkGray));
+        let p = Paragraph::new("no changes").style(Style::default().fg(Color::DarkGray));
         frame.render_widget(p, inner);
         return;
     }
@@ -167,7 +173,11 @@ fn draw_files(frame: &mut Frame, area: Rect, app: &App) {
         .iter()
         .map(|f: &FileEntry| {
             let s = format!(" {:<3} {}", f.status, f.path);
-            let color = if f.staged { Color::Green } else { Color::Yellow };
+            let color = if f.staged {
+                Color::Green
+            } else {
+                Color::Yellow
+            };
             ListItem::new(Line::from(Span::styled(s, Style::default().fg(color))))
         })
         .collect();
@@ -205,21 +215,24 @@ fn draw_diff(frame: &mut Frame, area: Rect, app: &mut App) {
 
     // ── Build commits text ──
     let n_commits = repo.commits.len().min(5);
-    let commits_height = if repo.commits.is_empty() { 2 } else { 1 + n_commits * 2 };
+    let commits_height = if repo.commits.is_empty() {
+        2
+    } else {
+        1 + n_commits * 2
+    };
 
     let mut commits_lines: Vec<Line> = Vec::new();
     commits_lines.push(Line::from(Span::styled(
         "  Recent Commits",
-        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+        Style::default()
+            .fg(Color::Cyan)
+            .add_modifier(Modifier::BOLD),
     )));
     if !repo.commits.is_empty() {
         for c in repo.commits.iter().take(5) {
             let dt = chrono_style(c.timestamp, c.time_offset);
             commits_lines.push(Line::from(vec![
-                Span::styled(
-                    format!("  {} ", c.hash),
-                    Style::default().fg(Color::Yellow),
-                ),
+                Span::styled(format!("  {} ", c.hash), Style::default().fg(Color::Yellow)),
                 Span::styled(&c.message, Style::default().fg(Color::White)),
             ]));
             commits_lines.push(Line::from(vec![
@@ -273,11 +286,8 @@ fn draw_diff(frame: &mut Frame, area: Rect, app: &mut App) {
     let diff_area_h = inner.height.saturating_sub(commits_h);
     app.diff_viewport_height = diff_area_h as usize;
 
-    let [commits_area, diff_area] = Layout::vertical([
-        Constraint::Length(commits_h),
-        Constraint::Fill(1),
-    ])
-    .areas(inner);
+    let [commits_area, diff_area] =
+        Layout::vertical([Constraint::Length(commits_h), Constraint::Fill(1)]).areas(inner);
 
     frame.render_widget(block, area);
 
@@ -285,8 +295,7 @@ fn draw_diff(frame: &mut Frame, area: Rect, app: &mut App) {
     frame.render_widget(commits_para, commits_area);
 
     if has_diff && diff_area_h > 0 {
-        let diff_para = Paragraph::new(Text::from(diff_lines))
-            .scroll((app.diff_scroll as u16, 0));
+        let diff_para = Paragraph::new(Text::from(diff_lines)).scroll((app.diff_scroll as u16, 0));
         frame.render_widget(diff_para, diff_area);
     }
 }
@@ -310,12 +319,7 @@ fn draw_status_bar(frame: &mut Frame, area: Rect, app: &App) {
     let ci_ok = app
         .repos
         .iter()
-        .filter(|r| {
-            r.ci_runs
-                .first()
-                .and_then(|c| c.conclusion.as_deref())
-                == Some("success")
-        })
+        .filter(|r| r.ci_runs.first().and_then(|c| c.conclusion.as_deref()) == Some("success"))
         .count();
 
     let panel = match app.focus {
@@ -329,9 +333,7 @@ fn draw_status_bar(frame: &mut Frame, area: Rect, app: &App) {
         dirty_count, ci_ok, app.repos.len(), panel
     );
 
-    let style = Style::default()
-        .fg(Color::White)
-        .bg(Color::Rgb(40, 40, 40));
+    let style = Style::default().fg(Color::White).bg(Color::Rgb(40, 40, 40));
 
     let bar = Paragraph::new(Line::from(Span::styled(text, style)));
     frame.render_widget(bar, area);
@@ -367,24 +369,37 @@ fn draw_help(frame: &mut Frame) {
 
     let content = vec![
         Line::from(""),
-        Line::from(Span::styled("  Navigation", Style::default().add_modifier(Modifier::BOLD))),
-        Line::from(Span::raw("  Tab / Shift+Tab  — cycle panels (repos / files / diff)")),
+        Line::from(Span::styled(
+            "  Navigation",
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::raw(
+            "  Tab / Shift+Tab  — cycle panels (repos / files / diff)",
+        )),
         Line::from(Span::raw("  ↑ / ↓  or  j / k — navigate list")),
         Line::from(Span::raw("  Enter / →       — drill in")),
         Line::from(Span::raw("  ← / Esc          — go back")),
         Line::from(""),
-        Line::from(Span::styled("  Actions", Style::default().add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled(
+            "  Actions",
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
         Line::from(Span::raw("  s                — toggle staged / unstaged")),
         Line::from(Span::raw("  r                — refresh CI status")),
         Line::from(Span::raw("  R                — refresh file list + diff")),
         Line::from(Span::raw("  q                — quit")),
         Line::from(Span::raw("  ? / h            — close this help")),
         Line::from(""),
-        Line::from(Span::styled("  Legend", Style::default().add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled(
+            "  Legend",
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
         Line::from(Span::raw("  ● yellow  — dirty repo    ○ green — clean")),
         Line::from(Span::raw("  M yellow  — modified      A green — added")),
         Line::from(Span::raw("  D red     — deleted       ? blue  — untracked")),
-        Line::from(Span::raw("  CI: ● green=pass  ● red=fail  ● yellow=in-prog")),
+        Line::from(Span::raw(
+            "  CI: ● green=pass  ● red=fail  ● yellow=in-prog",
+        )),
         Line::from(""),
     ];
 
@@ -398,6 +413,11 @@ fn draw_help(frame: &mut Frame) {
                 .border_type(BorderType::Double),
         );
 
-    let inner = Rect { x, y, width: w, height: h };
+    let inner = Rect {
+        x,
+        y,
+        width: w,
+        height: h,
+    };
     frame.render_widget(p, inner);
 }

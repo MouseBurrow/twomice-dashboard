@@ -167,7 +167,9 @@ impl App {
             Err(_) => return,
         };
 
-        let lines = git::get_diff(&r, &file_path, staged).ok().unwrap_or_default();
+        let lines = git::get_diff(&r, &file_path, staged)
+            .ok()
+            .unwrap_or_default();
         let repo = &mut self.repos[repo_idx];
         repo.diff_lines = lines;
         repo.diff_file = Some(file_path);
@@ -194,14 +196,17 @@ impl App {
         let results = std::thread::scope(|s| {
             let handles: Vec<_> = slugs
                 .iter()
-                .map(|slug| s.spawn(move || {
-                    match slug {
-                        Some(s) => crate::ci::fetch_ci_runs_for_slug(&s),
+                .map(|slug| {
+                    s.spawn(move || match slug {
+                        Some(s) => crate::ci::fetch_ci_runs_for_slug(s),
                         None => Vec::new(),
-                    }
-                }))
+                    })
+                })
                 .collect();
-            handles.into_iter().map(|h| h.join().unwrap_or_default()).collect::<Vec<_>>()
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap_or_default())
+                .collect::<Vec<_>>()
         });
         for (i, runs) in results.into_iter().enumerate() {
             if i < self.repos.len() {
@@ -307,7 +312,10 @@ impl App {
 
 pub fn handle_key(app: &mut App, key: KeyEvent) -> bool {
     if app.show_help {
-        if matches!(key.code, KeyCode::Char('q') | KeyCode::Esc | KeyCode::Char('?')) {
+        if matches!(
+            key.code,
+            KeyCode::Char('q') | KeyCode::Esc | KeyCode::Char('?')
+        ) {
             app.show_help = false;
             return true;
         }

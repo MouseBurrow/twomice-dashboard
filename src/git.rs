@@ -1,5 +1,5 @@
+use git2::{DiffFormat, DiffOptions, Repository, Status, StatusOptions};
 use std::path::Path;
-use git2::{Repository, Status, StatusOptions, DiffOptions, DiffFormat};
 
 #[derive(Debug, Clone)]
 pub struct RepoInfo {
@@ -57,11 +57,15 @@ pub fn get_info(repo: &Repository) -> anyhow::Result<RepoInfo> {
     let mut staged_count = 0;
     let mut unstaged_count = 0;
 
-    let index_flags = Status::INDEX_NEW | Status::INDEX_MODIFIED
-        | Status::INDEX_DELETED | Status::INDEX_RENAMED
+    let index_flags = Status::INDEX_NEW
+        | Status::INDEX_MODIFIED
+        | Status::INDEX_DELETED
+        | Status::INDEX_RENAMED
         | Status::INDEX_TYPECHANGE;
-    let wt_flags = Status::WT_NEW | Status::WT_MODIFIED
-        | Status::WT_DELETED | Status::WT_RENAMED
+    let wt_flags = Status::WT_NEW
+        | Status::WT_MODIFIED
+        | Status::WT_DELETED
+        | Status::WT_RENAMED
         | Status::WT_TYPECHANGE;
 
     for entry in statuses.iter() {
@@ -78,7 +82,14 @@ pub fn get_info(repo: &Repository) -> anyhow::Result<RepoInfo> {
 
     let (ahead, behind) = get_ahead_behind(repo);
 
-    Ok(RepoInfo { branch, is_dirty, staged_count, unstaged_count, ahead, behind })
+    Ok(RepoInfo {
+        branch,
+        is_dirty,
+        staged_count,
+        unstaged_count,
+        ahead,
+        behind,
+    })
 }
 
 fn get_ahead_behind(repo: &Repository) -> (usize, usize) {
@@ -92,13 +103,15 @@ fn get_ahead_behind(repo: &Repository) -> (usize, usize) {
         None => return (0, 0),
     };
     let refname = format!("refs/remotes/origin/{}", branch);
-    let Ok(remote_ref) = repo.find_reference(&refname) else { return (0, 0) };
+    let Ok(remote_ref) = repo.find_reference(&refname) else {
+        return (0, 0);
+    };
     let remote_oid = match remote_ref.peel_to_commit() {
         Ok(c) => c.id(),
         Err(_) => return (0, 0),
     };
     match repo.graph_ahead_behind(head_oid, remote_oid) {
-        Ok((a, b)) => (a as usize, b as usize),
+        Ok((a, b)) => (a, b),
         Err(_) => (0, 0),
     }
 }
@@ -107,11 +120,15 @@ pub fn get_files(repo: &Repository) -> anyhow::Result<(Vec<FileEntry>, Vec<FileE
     let mut staged = Vec::new();
     let mut unstaged = Vec::new();
 
-    let index_flags = Status::INDEX_NEW | Status::INDEX_MODIFIED
-        | Status::INDEX_DELETED | Status::INDEX_RENAMED
+    let index_flags = Status::INDEX_NEW
+        | Status::INDEX_MODIFIED
+        | Status::INDEX_DELETED
+        | Status::INDEX_RENAMED
         | Status::INDEX_TYPECHANGE;
-    let wt_flags = Status::WT_NEW | Status::WT_MODIFIED
-        | Status::WT_DELETED | Status::WT_RENAMED
+    let wt_flags = Status::WT_NEW
+        | Status::WT_MODIFIED
+        | Status::WT_DELETED
+        | Status::WT_RENAMED
         | Status::WT_TYPECHANGE;
 
     let mut opts = StatusOptions::new();
@@ -144,19 +161,33 @@ pub fn get_files(repo: &Repository) -> anyhow::Result<(Vec<FileEntry>, Vec<FileE
 fn status_char(status: Status, index: bool) -> char {
     use git2::Status;
     if index {
-        if status.contains(Status::INDEX_NEW) { 'A' }
-        else if status.contains(Status::INDEX_MODIFIED) { 'M' }
-        else if status.contains(Status::INDEX_DELETED) { 'D' }
-        else if status.contains(Status::INDEX_RENAMED) { 'R' }
-        else if status.contains(Status::INDEX_TYPECHANGE) { 'T' }
-        else { ' ' }
+        if status.contains(Status::INDEX_NEW) {
+            'A'
+        } else if status.contains(Status::INDEX_MODIFIED) {
+            'M'
+        } else if status.contains(Status::INDEX_DELETED) {
+            'D'
+        } else if status.contains(Status::INDEX_RENAMED) {
+            'R'
+        } else if status.contains(Status::INDEX_TYPECHANGE) {
+            'T'
+        } else {
+            ' '
+        }
     } else {
-        if status.contains(Status::WT_NEW) { '?' }
-        else if status.contains(Status::WT_MODIFIED) { 'M' }
-        else if status.contains(Status::WT_DELETED) { 'D' }
-        else if status.contains(Status::WT_RENAMED) { 'R' }
-        else if status.contains(Status::WT_TYPECHANGE) { 'T' }
-        else { ' ' }
+        if status.contains(Status::WT_NEW) {
+            '?'
+        } else if status.contains(Status::WT_MODIFIED) {
+            'M'
+        } else if status.contains(Status::WT_DELETED) {
+            'D'
+        } else if status.contains(Status::WT_RENAMED) {
+            'R'
+        } else if status.contains(Status::WT_TYPECHANGE) {
+            'T'
+        } else {
+            ' '
+        }
     }
 }
 

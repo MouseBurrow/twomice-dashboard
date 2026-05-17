@@ -1,6 +1,6 @@
+use serde::Deserialize;
 use std::path::Path;
 use std::process::Command;
-use serde::Deserialize;
 
 #[derive(Debug, Clone)]
 pub struct CiRun {
@@ -69,7 +69,13 @@ pub fn fetch_ci_runs_for_slug(slug: &str) -> Vec<CiRun> {
 
 fn get_remote_url(repo_path: &Path) -> Option<String> {
     let output = Command::new("git")
-        .args(["-C", &repo_path.to_string_lossy(), "remote", "get-url", "origin"])
+        .args([
+            "-C",
+            &repo_path.to_string_lossy(),
+            "remote",
+            "get-url",
+            "origin",
+        ])
         .output()
         .ok()?;
     if !output.status.success() {
